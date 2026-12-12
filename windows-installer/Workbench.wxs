@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="$(var.ProductId)" Name="$(var.DisplayName)" Language="2052" Codepage="936"
+           Version="$(var.ProductVersion)" Manufacturer="Yanlu" UpgradeCode="$(var.UpgradeId)">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             Platform="x64" SummaryCodepage="936"/>
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="已安装更高版本的研录。"/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Property Id="PREVIOUSLOCATION">
+      <RegistrySearch Id="InstalledPath" Root="HKCU" Key="Software\Yanlu\Workbench\Installer\$(var.Profile)"
+                      Name="InstallDir" Type="raw" Win64="yes"/>
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Value="[PREVIOUSLOCATION]" Before="CostFinalize" Sequence="both">
+      PREVIOUSLOCATION AND NOT INSTALLFOLDER
+    </SetProperty>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute"/>
+    <CustomAction Id="RemoveLoginShortcut" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="yes" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLFOLDER]Desktop.ps1&quot; -WorkbenchRoot &quot;[INSTALLFOLDER].&quot; -RemoveLoginOnly"/>
+    <InstallExecuteSequence>
+      <Custom Action="RemoveLoginShortcut" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+    <UIRef Id="WixUI_Minimal"/>
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicensePath)"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDirectory" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="$(var.InstallFolder)"/>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="$(var.DisplayName)">
+          <Component Id="StartMenuEntry" Guid="$(var.ShortcutId)" Win64="yes">
+            <Shortcut Id="StartMenuShortcut" Name="$(var.DisplayName)" WorkingDirectory="INSTALLFOLDER"
+                      Target="[System64Folder]WindowsPowerShell\v1.0\powershell.exe"
+                      Arguments="-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLFOLDER]StartInstalled.ps1&quot;"/>
+            <Shortcut Id="HostedStartMenuShortcut" Name="$(var.DisplayName) 自托管" WorkingDirectory="INSTALLFOLDER"
+                      Target="[System64Folder]WindowsPowerShell\v1.0\powershell.exe"
+                      Arguments="-NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]Hosted.ps1&quot;"/>            <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall"/>
+            <RegistryValue Root="HKCU" Key="Software\Yanlu\Workbench\Installer\$(var.Profile)" Name="StartMenu" Value="1" Type="integer" KeyPath="yes"/>
+            <RegistryValue Root="HKCU" Key="Software\Yanlu\Workbench\Installer\$(var.Profile)" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string"/>
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Complete" Title="$(var.DisplayName)" Level="1">
+      <ComponentGroupRef Id="ApplicationFiles"/>
+      <ComponentRef Id="StartMenuEntry"/>
+    </Feature>
+  </Product>
+</Wix>

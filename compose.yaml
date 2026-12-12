@@ -1,0 +1,44 @@
+services:
+  workbench:
+    image: ${YANLU_WORKBENCH_IMAGE:-yanlu-research-workbench:local}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${YANLU_HOST_PORT:-8766}:8765"
+    environment:
+      YANLU_ADMIN_USER: ${YANLU_ADMIN_USER:-admin}
+      YANLU_ADMIN_PASSWORD: ${YANLU_ADMIN_PASSWORD:-}
+      YANLU_ORIGIN: ${YANLU_ORIGIN:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      YANLU_MODEL_API: ${YANLU_MODEL_API:-}
+      YANLU_WOS_API_KEY: ${YANLU_WOS_API_KEY:-}
+      YANLU_EMBASE_API_KEY: ${YANLU_EMBASE_API_KEY:-}
+      YANLU_EMBASE_INST_TOKEN: ${YANLU_EMBASE_INST_TOKEN:-}
+      YANLU_MESH_TEXTURE_ORIGINS: ${YANLU_MESH_TEXTURE_ORIGINS:-}
+    volumes:
+      - workbench-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const { get } = require('node:http');
+          const address = '127.0.0.1';
+          const port = 8765;
+          const host = process.env.YANLU_ORIGIN ? new URL(process.env.YANLU_ORIGIN).host : address + ':' + port;
+          const check = get({ host: address, port, path: '/', headers: { Host: host }, timeout: 4000 }, response => {
+            response.resume();
+            response.on('end', () => process.exit(response.statusCode === 200 ? 0 : 1));
+          });
+          check.on('timeout', () => check.destroy());
+          check.on('error', () => process.exit(1));
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  workbench-data:

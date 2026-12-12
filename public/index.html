@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#192d26">
+  <title>研录 · 本地科研工作台</title>
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/passkey-browser.js" defer></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="shell" id="workspace-shell">
+    <aside class="sidebar">
+      <header class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div><strong>研录</strong><small>本地科研工作台</small></div>
+      </header>
+      <div class="sidebar-project">
+        <label for="projects">项目</label>
+        <div class="project-picker">
+          <select id="projects" aria-label="当前项目"></select>
+          <button id="new-project" class="square" type="button" aria-label="新建项目" title="新建项目">+</button>
+        </div>
+      </div>
+      <nav id="navigation" aria-label="工作台功能">
+        <button data-tab="tasks" aria-current="page"><span aria-hidden="true">✦</span>研究任务</button>
+        <button data-tab="library"><span aria-hidden="true">▤</span>文献库</button>
+        <button data-tab="charts"><span aria-hidden="true">▥</span>数据绘图</button>
+        <button data-tab="latex"><span aria-hidden="true">T</span>LaTeX / Typst</button>
+        <button data-tab="skills"><span aria-hidden="true">◇</span>项目技能</button>
+        <button data-tab="compute"><span aria-hidden="true">▣</span>计算主机</button>
+        <button data-tab="browser"><span aria-hidden="true">◎</span>研究浏览器</button>
+        <button data-tab="usage"><span aria-hidden="true">▦</span>项目用量</button>
+        <button data-tab="images"><span aria-hidden="true">▧</span>科研插图</button>
+        <button data-tab="support" id="support-nav" hidden><span aria-hidden="true">◫</span>公告与工单</button>
+      </nav>
+      <div id="account-tools" class="account-tools" hidden>
+        <span id="signed-in-as"></span>
+        <button id="project-members" type="button" hidden>项目成员</button>
+        <button id="manage-users" type="button" hidden>管理账号</button>
+        <button id="audit-events" type="button" hidden>操作记录</button>
+        <button id="device-sessions" type="button">登录设备</button>
+        <button id="desktop-workers" type="button" hidden>桌面工作进程</button>
+        <button id="sign-out" type="button">退出登录</button>
+      </div>
+      <button id="model-settings" class="sidebar-settings" type="button">
+        <span class="status-dot" id="model-dot" aria-hidden="true"></span>
+        <span><strong>模型设置</strong><small id="model-state">载入中</small></span>
+        <span class="settings-arrow" aria-hidden="true">›</span>
+      </button>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb"><span>工作台</span><span aria-hidden="true">/</span><strong id="project-name">我的研究</strong></div>
+        <div class="topbar-actions">
+          <button id="desktop-settings" class="button secondary compact" type="button" hidden>桌面设置</button>
+          <button id="regional-settings" class="button secondary compact" type="button">区域显示</button>
+          <button id="download-settings" class="button secondary compact" type="button" hidden>下载位置</button>
+          <button id="top-upload" class="button secondary compact" type="button"><span aria-hidden="true">＋</span> 添加文件</button>
+        </div>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <div><h1 id="page-title">研究任务</h1><p id="page-desc">提出研究问题，结合文献和项目文件完成分析。</p></div>
+        </div>
+        <div class="grid">
+          <div class="primary">
+            <section id="tasks" class="view" aria-labelledby="page-title">
+              <form id="task-form" class="card composer">
+                <label for="prompt" class="section-title"><span class="icon-tile" aria-hidden="true">✧</span> 新建研究任务</label>
+                <textarea id="prompt" name="prompt" rows="5" maxlength="16000" aria-controls="prompt-commands" placeholder="输入研究问题。用 / 选择命令，用 @ 引用文件、目录或任务。"></textarea>
+                <div id="prompt-commands" class="prompt-commands" role="listbox" aria-label="研究任务命令和技能" hidden></div>
+                <div class="templates" aria-label="研究任务模板">
+                  <button type="button" class="chip" data-template="review">文献综述</button>
+                  <button type="button" class="chip" data-template="data">数据分析</button>
+                  <button type="button" class="chip" data-template="draft">论文草稿</button>
+                </div>
+                <p id="followup-state" class="followup" hidden><span id="followup-label"></span><button type="button" id="clear-followup" class="text-button">取消</button></p>
+                <div id="task-references" class="task-references" aria-label="已选参考任务" hidden></div>
+                <div id="task-attachments" class="task-references" aria-label="已选项目文件与目录" hidden></div>
+                <details id="task-config" class="task-config">
+                  <summary>任务设置</summary>
+                  <label id="task-codex-label" class="checkbox" hidden><input type="checkbox" id="task-codex"> 使用本机 Codex</label>
+                  <div id="research-options" class="field-pair">
+                    <label>模型 ID<input id="task-model" placeholder="沿用默认模型" maxlength="150"></label>
+                    <label>推理等级<select id="task-effort">
+                      <option value="">服务默认</option><option value="minimal">最少</option><option value="low">低</option>
+                      <option value="medium">中</option><option value="high">高</option>
+                    </select></label>
+                    <label>复核模型 ID<input id="task-reviewer" placeholder="可选" maxlength="150"></label>
+                    <label>并行子智能体<input id="task-workers" placeholder="最多 3 个模型 ID，逗号分隔" maxlength="450"></label>
+                    <label id="task-host-label" hidden>隔离计算宿主<select id="task-host"></select></label>
+                  </div>
+                  <fieldset id="task-skill-field" hidden><legend>使用技能</legend><div id="task-skills"></div></fieldset>
+                  <fieldset id="task-mcp-field" hidden><legend>使用 MCP 扩展</legend><div id="task-mcp" class="file-choices"></div></fieldset>
+                  <label id="task-browser-label" class="checkbox" hidden><input type="checkbox" id="task-browser"> 允许助手读取项目浏览器</label>
+                  <label id="task-screening-label" class="checkbox"><input type="checkbox" id="task-screening"> 允许模型写入新的文献筛查建议</label>
+                </details>
+                <div class="composer-footer">
+                  <div id="composer-model" class="quiet"><span class="status-dot" aria-hidden="true"></span><span>尚未配置模型</span></div>
+                  <button class="button primary-button" id="start-task" type="submit" disabled>运行任务 <span aria-hidden="true">↗</span></button>
+                </div>
+              </form>
+              <div class="section-heading"><h2>任务记录</h2><button id="refresh-tasks" class="text-button" type="button">刷新</button></div>
+              <div class="task-filters">
+                <input id="task-query" type="search" maxlength="250" placeholder="搜索项目任务" aria-label="搜索项目任务">
+                <label class="checkbox"><input id="show-archived" type="checkbox"> 归档</label>
+              </div>
+              <div id="recent-runs" class="card list"></div>
+              <article id="run-details" class="card run-details" hidden>
+                <header class="section-heading">
+                  <div><h2 id="run-title">任务详情</h2><p id="run-meta" class="quiet"></p></div>
+                  <div class="run-controls">
+                    <button class="button secondary compact" id="rename-run" type="button">重命名</button>
+                    <button class="button secondary compact" id="pin-run" type="button">置顶</button>
+                    <button class="button secondary compact" id="archive-run" type="button">归档</button>
+                    <button class="button secondary compact" id="follow-up" type="button" hidden>继续对话</button>
+                    <button class="button secondary compact" id="reference-run" type="button" hidden>引用结果</button>
+                    <button class="button secondary compact" id="share-run" type="button" hidden>分享结果</button>
+                    <button class="button secondary compact" id="revoke-run" type="button" hidden>撤销分享</button>
+                    <button class="button secondary compact" id="resume-run" type="button" hidden>恢复任务</button>
+                  <button class="button secondary compact" id="keep-run-answer" type="button" hidden>跳过复核并保留主答复</button>
+                    <button class="button secondary compact" id="stop-run" type="button" hidden>停止任务</button>
+                  </div>
+                </header>
+                <div id="run-references" class="task-references" aria-label="参考任务" hidden></div>
+                <div id="run-attachments" class="task-references" aria-label="任务引用的文件" hidden></div>
+                <div id="run-directories" class="task-references" aria-label="任务引用的目录" hidden></div>
+                <ul id="run-messages" class="run-messages" aria-label="补充消息记录" hidden></ul>
+                <button class="button secondary compact" id="expedite-run-messages" type="button" hidden>立即交付排队消息</button>
+                <form id="run-message-form" class="run-message-form" hidden>
+                  <label>补充消息<textarea id="run-message-text" rows="2" maxlength="4000" required></textarea></label>
+                  <button class="button secondary compact" id="submit-run-message" type="submit" title="成功结束时会将未交付的补充转为续问">追加到任务</button>
+                </form>
+                <button id="open-run-replay" class="button secondary compact" type="button" hidden>回放记录</button>
+                <div id="run-replay-controls" class="run-replay" hidden>
+                  <button id="run-replay-play" class="button secondary compact" type="button">播放</button>
+                  <button id="run-replay-previous" class="button secondary compact" type="button">上一步</button>
+                  <label class="sr-only" for="run-replay-seek">回放步骤</label>
+                  <input id="run-replay-seek" type="range" min="0" max="0" value="0">
+                  <output id="run-replay-position" aria-live="off"></output>
+                  <button id="run-replay-next" class="button secondary compact" type="button">下一步</button>
+                  <button id="close-run-replay" class="text-button" type="button">结束回放</button>
+                </div>
+                <ol id="run-events" class="timeline" aria-label="任务进度"></ol>
+                <p id="run-error" class="notice error" hidden></p>
+                <div id="run-answer" class="article" hidden></div>
+                <a href="#" id="export-answer" class="button secondary compact" download="研究结果.md" hidden>导出 Markdown</a>
+              </article>
+            </section>
+
+            <section id="library" class="view" hidden>
+              <form id="paper-form" class="card page-card">
+                <label for="paper-query" class="section-title">检索学术文献</label>
+                <div class="inline-form">
+                  <input id="paper-query" maxlength="250" placeholder="主题、标题或 DOI" required>
+                  <button type="submit" class="button primary-button">检索</button>
+                </div>
+                <div class="literature-filters">
+                  <label>数据库<select id="paper-source">
+                    <option value="all">全部公开来源</option><option value="crossref">Crossref</option>
+                    <option value="pubmed">PubMed</option><option value="europepmc">Europe PMC</option>
+                    <option value="trials">ClinicalTrials.gov</option>
+                    <option value="arxiv">arXiv</option>
+                    <option value="biorxiv">bioRxiv（Europe PMC）</option>
+                  </select></label>
+                  <label>开始年份<input id="paper-from" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="不限"></label>
+                  <label>结束年份<input id="paper-to" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="不限"></label>
+                </div>
+              </form>
+              <div class="section-heading"><h2>检索结果</h2><span id="paper-count" class="quiet"></span></div>
+              <p id="paper-warning" class="notice" role="status" hidden></p>
+              <div id="paper-results" class="stack"></div>
+              <div class="section-heading"><h2>已收藏</h2><div class="paper-actions">
+                <button id="import-references" type="button" class="button secondary compact">导入 BibTeX / RIS</button>
+                <input id="reference-input" type="file" accept=".bib,.ris" hidden>
+                <a id="bib-link" href="#" class="button secondary compact">导出 BibTeX</a>
+              </div></div>
+              <p id="reference-import-result" class="notice" role="status" hidden></p>
+              <section id="screening-controls" class="card page-card" hidden>
+                <div class="section-heading"><h3>文献筛查</h3><a id="screening-export" class="button secondary compact" href="#" data-project-download>导出筛查 CSV</a></div>
+                <div class="field-pair">
+                  <label>阶段<select id="screening-stage"><option value="abstract">标题与摘要</option><option value="fulltext">全文</option></select></label>
+                  <label>查看<select id="screening-filter"><option value="">全部</option><option value="pending">待筛查</option><option value="include">纳入</option><option value="exclude">排除</option><option value="uncertain">待定</option></select></label>
+                </div>
+                <p id="screening-count" class="quiet" role="status"></p>
+                <form id="screening-batch">
+                  <div class="field-pair">
+                    <label>决定<select id="screening-decision"><option value="include">纳入</option><option value="exclude">排除</option><option value="uncertain">待定</option><option value="pending">待筛查</option></select></label>
+                    <label>理由<input id="screening-reason" maxlength="1000" placeholder="可选"></label>
+                  </div>
+                  <div class="form-actions">
+                    <button type="button" class="button secondary compact" id="screening-select">选择当前显示</button>
+                    <button type="submit" class="button secondary compact" id="screening-apply" disabled>应用到所选文献</button>
+                  </div>
+                </form>
+              </section>
+              <div id="saved-papers" class="stack"></div>
+            </section>
+
+            <section id="charts" class="view" hidden>
+              <form id="chart-form" class="card page-card">
+                <div class="section-heading"><h2>图表配置</h2><button type="button" id="sample-csv" class="text-button">使用示例数据</button></div>
+                <div class="field-pair">
+                  <label>数据文件<select id="csv-file" required></select></label>
+                  <label>图型<select id="chart-kind"><option value="line">折线图</option><option value="bar">柱状图</option><option value="scatter">散点图</option><option value="forest">森林图</option></select></label>
+                  <label><span id="chart-x-label">X 轴</span><select id="chart-x" required></select></label>
+                  <label><span id="chart-y-label">Y 轴</span><select id="chart-y" required></select></label>
+                  <label><span id="chart-scale-label">Y 轴比例</span><select id="chart-scale"><option value="linear">线性</option><option value="log">对数</option></select></label>
+                  <label>数据系列颜色<input id="chart-color" type="color" value="#2f7e5a"></label>
+                </div>
+                <fieldset id="chart-intervals" class="field-pair" hidden disabled>
+                  <legend>区间</legend>
+                  <label>下界列<select id="chart-lower" required></select></label>
+                  <label>上界列<select id="chart-upper" required></select></label>
+                  <label>参考线<input id="chart-reference" type="number" step="any" placeholder="线性为 0，对数为 1"></label>
+                </fieldset>
+                <label>图表标题<input id="chart-title" maxlength="140" placeholder="可选"></label>
+                <label id="chart-note-label" hidden>修订说明<input id="chart-note" maxlength="1000" placeholder="描述这版和上一版的差别"></label>
+                <div class="form-actions">
+                  <button class="button secondary" type="button" id="upload-csv">上传 CSV</button>
+                  <button class="button primary-button" type="submit" id="create-chart">生成图表</button>
+                </div>
+              </form>
+              <article id="data-preview" class="card page-card" hidden><h2>数据预览</h2><p id="csv-summary" class="quiet"></p><div class="table-wrap" id="csv-table"></div></article>
+              <article id="chart-preview" class="card page-card" hidden>
+                <div class="section-heading"><h2>图表预览</h2><div class="paper-actions">
+                  <button class="button secondary compact" type="button" id="export-png">下载 PNG</button>
+                  <a class="button secondary compact" id="export-figure" href="#" data-project-download hidden>下载复现包</a>
+                </div></div>
+                <div class="browser-actions" id="chart-actions">
+                  <button id="chart-edit" type="button" class="button secondary compact">编辑并保留版本</button>
+                  <button id="chart-annotate" type="button" class="button secondary compact">画框标注</button>
+                  <button id="chart-ai" type="button" class="button secondary compact">交给助手修订</button>
+                </div>
+                <canvas id="plot" width="1440" height="820" role="img" aria-label="科研数据图表"></canvas>
+                <p id="chart-meta" class="quiet"></p>
+                <ul id="chart-marks" class="timeline"></ul>
+                <div id="chart-history" class="browser-actions"></div>
+              </article>
+            </section>
+
+            <section id="latex" class="view" hidden>
+              <form id="latex-form" class="card page-card">
+                <div class="section-heading"><h2>稿件编辑器</h2><div class="paper-actions">
+                  <button class="text-button" id="latex-template" type="button">LaTeX 模板</button>
+                  <button class="text-button" id="typst-template" type="button">Typst 模板</button>
+                </div></div>
+                <label>文件名<input id="latex-name" maxlength="160" value="manuscript.tex" required></label>
+                <div class="latex-panes">
+                  <div>
+                    <label for="latex-text" class="sr-only">稿件源码</label>
+                    <textarea id="latex-text" class="code-editor" rows="18" maxlength="65000" spellcheck="false"></textarea>
+                    <div id="latex-linked" hidden>
+                      <label>定位源码<select id="latex-source-select"></select></label>
+                      <textarea id="latex-source-snapshot" class="code-editor" rows="9" aria-label="子稿源码快照" readonly hidden></textarea>
+                    </div>
+                  </div>
+                  <div id="latex-preview" hidden>
+                    <iframe id="latex-pdf" title="编译后的 PDF"></iframe>
+                    <div id="latex-synced" hidden>
+                      <div class="form-actions">
+                        <button type="button" id="latex-prev" class="button secondary compact">上一页</button>
+                        <span id="latex-page" class="quiet" role="status"></span>
+                        <button type="button" id="latex-next" class="button secondary compact">下一页</button>
+                        <button type="button" id="latex-jump" class="button secondary compact">定位光标所在行</button>
+                      </div>
+                      <canvas id="latex-canvas" title="点选 PDF 内的文字，定位到源码"></canvas>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <label id="latex-auto-label" class="checkbox" hidden><input id="latex-auto" type="checkbox"> 暂停编辑后自动编译</label>
+                  <button type="button" id="export-tex" class="button secondary">下载源码</button>
+                  <button type="button" id="compile-tex" class="button secondary" hidden>编译 PDF</button>
+                  <button type="submit" class="button primary-button">保存到项目</button>
+                </div>
+                <p id="compile-status" class="quiet" role="status" hidden></p>
+              </form>
+            </section>
+            <section id="skills" class="view" hidden>
+              <form id="skill-form" class="card page-card">
+                <div class="section-heading"><h2 id="skill-form-title">添加技能</h2><button class="text-button" id="import-skill" type="button">导入 Markdown</button></div>
+                <label>技能名称<input id="skill-name" maxlength="80" required></label>
+                <label>技能说明<textarea id="skill-body" rows="9" maxlength="30000" placeholder="写下任务步骤、适用范围或输出格式。" required></textarea></label>
+                <div class="form-actions">
+                  <button id="cancel-skill-edit" type="button" class="button secondary" hidden>取消编辑</button>
+                  <button type="submit" class="button primary-button">保存技能</button>
+                </div>
+              </form>
+              <div class="section-heading"><h2>已安装技能</h2></div>
+              <div id="skills-list" class="stack"></div>
+              <div class="section-heading"><h2>内置技能目录</h2></div>
+              <div id="skill-catalog" class="stack"></div>
+              <div class="section-heading"><h2>MCP 扩展</h2></div>
+              <div id="mcp-list" class="stack"></div>
+            </section>
+            <section id="compute" class="view" hidden>
+              <div class="section-heading"><h2>已登记宿主</h2><div class="form-actions">
+                <button id="add-ssh-host" type="button" class="button secondary compact" hidden>登记 SSH 宿主</button>
+                <button id="refresh-hosts" type="button" class="text-button">刷新</button>
+              </div></div>
+              <div id="hosts-list" class="stack"></div>
+              <section id="remote-terminal-panel" class="card page-card" hidden>
+                <div class="section-heading">
+                  <h2 id="remote-terminal-title">SSH 终端</h2>
+                  <div class="browser-actions">
+                    <button id="remote-terminal-reconnect" type="button" class="button secondary compact" hidden>重新连接</button>
+                    <button id="remote-terminal-close" type="button" class="button secondary compact">关闭 SSH 终端</button>
+                  </div>
+                </div>
+                <p id="remote-terminal-status" class="quiet" role="status"></p>
+                <div id="remote-terminal-screen" hidden></div>
+              </section>
+              <form id="compute-form" class="card page-card" hidden>
+                <div class="section-heading"><h2>运行 Python</h2><button id="compute-example" type="button" class="text-button">载入示例</button></div>
+                <div class="field-pair">
+                  <label>宿主<select id="compute-host" required></select></label>
+                  <label>作业名称<input id="compute-title" maxlength="120" placeholder="Python 科研计算"></label>
+                </div>
+                <label id="compute-gpu-label" class="checkbox" hidden><input id="compute-gpu" type="checkbox"> 使用 GPU</label>
+                <label id="compute-checkpoint-label" class="checkbox" hidden><input id="compute-checkpoints" type="checkbox"> 运行时同步小文件检查点</label>
+                <label>Python 代码<textarea id="compute-code" class="code-editor" rows="12" maxlength="60000" required></textarea></label>
+                <fieldset><legend>输入文件</legend><div id="compute-files" class="file-choices"></div></fieldset>
+                <p class="quiet">输入文件位于 data/。把成果写入 results/，工作台会保存这些文件。</p>
+                <div class="form-actions"><button type="submit" class="button primary-button">提交计算作业</button></div>
+              </form>
+              <form id="python-console" class="card page-card" hidden>
+                <div class="section-heading"><h2>交互式 Python</h2><button id="console-reset" type="button" class="text-button">重置会话</button></div>
+                <pre id="console-log" class="console-log" aria-live="polite"></pre>
+                <label>输入表达式或代码<textarea id="console-code" class="code-editor" rows="4" maxlength="60000" required></textarea></label>
+                <fieldset><legend>输入文件</legend><div id="console-files" class="file-choices"></div></fieldset>
+                <div class="form-actions">
+                  <label class="checkbox"><input id="console-save" type="checkbox"> 导入 results/ 中的文件</label>
+                  <button type="submit" class="button secondary">执行</button>
+                </div>
+              </form>
+              <section id="terminal-panel" class="card page-card" hidden>
+                <div class="section-heading">
+                  <h2>Windows 终端</h2>
+                  <div class="browser-actions">
+                    <button id="terminal-start" type="button" class="button secondary compact">打开终端</button>
+                    <button id="terminal-stop" type="button" class="button secondary compact" disabled>关闭终端</button>
+                  </div>
+                </div>
+                <p id="terminal-status" class="quiet" role="status"></p>
+                <div id="terminal-screen" hidden></div>
+                <div class="browser-actions">
+                  <button id="workspace-toggle" type="button" class="button secondary compact">启用终端目录同步</button>
+                  <button id="workspace-sync" type="button" class="button secondary compact" hidden>立即同步</button>
+                  <button id="workspace-pick" type="button" class="button secondary compact" hidden>选择本机目录</button>
+                  <button id="workspace-reset" type="button" class="button secondary compact" hidden>恢复默认目录</button>
+                  <button id="workspace-reveal" type="button" class="button secondary compact">打开项目目录</button>
+                  <span id="workspace-status" class="quiet" role="status"></span>
+                </div>
+              </section>
+            </section>
+            <section id="browser" class="view" hidden>
+              <p id="browser-availability" class="notice" hidden></p>
+              <form id="browser-form" class="card page-card">
+                <label>网页地址<input id="browser-url" type="url" list="browser-origins" placeholder="输入已登记研究站点的 URL" required maxlength="1200"></label>
+                <datalist id="browser-origins"></datalist>
+                <div class="browser-actions">
+                  <button type="submit" class="button primary-button">打开网页</button>
+                  <button id="browser-resume" type="button" class="button secondary" hidden>继续上次页面</button>
+                  <button id="browser-refresh" type="button" class="button secondary">刷新画面</button>
+                  <button id="browser-mode" type="button" class="button secondary" hidden>交给助手</button>
+                  <button id="browser-close" type="button" class="button secondary" hidden>关闭会话</button>
+                  <button id="browser-clear-history" type="button" class="text-button" hidden>清除浏览轨迹</button>
+                </div>
+              </form>
+              <article id="browser-view" class="card page-card" hidden>
+                <div class="section-heading"><div><h2 id="browser-title">浏览器</h2><p id="browser-current" class="quiet"></p></div></div>
+                <img id="browser-image" alt="项目浏览器页面截图" draggable="false">
+                <div id="browser-manual" class="browser-actions">
+                  <button id="browser-back" type="button" class="button secondary compact">后退</button>
+                  <button id="browser-up" type="button" class="button secondary compact">向上滚动</button>
+                  <button id="browser-down" type="button" class="button secondary compact">向下滚动</button>
+                  <input id="browser-text" aria-label="输入浏览器文本" placeholder="输入到网页当前焦点" maxlength="1000" autocomplete="off">
+                  <label id="browser-password-label" class="checkbox" hidden><input id="browser-password" type="checkbox">隐藏输入</label>
+                  <button id="browser-send" type="button" class="button secondary compact">输入</button>
+                  <button id="browser-enter" type="button" class="button secondary compact">回车</button>
+                  <button id="browser-submit" type="button" class="button secondary compact" hidden>提交表单</button>
+                </div>
+              </article>
+              <article id="browser-history" class="card page-card" hidden><h2>浏览记录</h2><ol id="browser-history-list" class="timeline"></ol></article>
+            </section>
+            <section id="usage" class="view" hidden>
+              <form id="usage-form" class="card page-card">
+                <div class="section-heading"><h2>模型请求额度</h2><button id="refresh-usage" type="button" class="text-button">刷新</button></div>
+                <p id="usage-totals" class="quiet"></p>
+                <label id="usage-limit-label">每月请求上限<input id="usage-limit" type="number" min="0" max="1000000" step="1" placeholder="留空不限"></label>
+                <div id="usage-actions" class="form-actions"><button type="submit" class="button primary-button">保存上限</button></div>
+              </form>
+              <div class="section-heading"><h2>近期调用</h2></div>
+              <div id="usage-ledger" class="card page-card table-wrap"></div>
+            </section>
+            <section id="support" class="view" hidden>
+              <div class="section-heading"><h2>宿主公告</h2></div>
+              <div id="notices-list" class="stack"></div>
+              <details id="notice-editor" class="card page-card" hidden>
+                <summary>发布公告</summary>
+                <form id="notice-form" class="stack">
+                  <label>标题<input id="notice-title" required maxlength="120"></label>
+                  <label>内容<textarea id="notice-text" required maxlength="8000" rows="4"></textarea></label>
+                  <div class="form-actions"><button class="button primary-button" type="submit">发布公告</button></div>
+                </form>
+              </details>
+              <form id="ticket-form" class="card page-card">
+                <h2>提交工单</h2>
+                <label>主题<input id="ticket-title" required maxlength="140"></label>
+                <label>问题描述<textarea id="ticket-text" required maxlength="10000" rows="4"></textarea></label>
+                <div class="form-actions"><button class="button primary-button" type="submit">提交工单</button></div>
+              </form>
+              <div class="section-heading"><h2>工单记录</h2><button id="refresh-support" type="button" class="text-button">刷新</button></div>
+              <div id="tickets-list" class="stack"></div>
+              <article id="ticket-details" class="card page-card" hidden>
+                <h2 id="ticket-detail-title"></h2>
+                <div id="ticket-posts" class="stack"></div>
+                <form id="reply-form" class="stack">
+                  <label>回复<textarea id="reply-text" maxlength="10000" rows="4"></textarea></label>
+                  <label>状态<select id="reply-status"><option value="open">处理中</option><option value="resolved">已解决</option></select></label>
+                  <div class="form-actions"><button class="button primary-button" type="submit">保存回复</button></div>
+                </form>
+              </article>
+            </section>
+            <section id="images" class="view" hidden>
+              <form id="image-form" class="card page-card">
+                <h2>生成科研插图</h2>
+                <label id="image-local-choice" class="checkbox" hidden><input id="image-use-local" type="checkbox"> 使用本机图像模型</label>
+                <p id="image-local-detail" class="quiet" hidden></p>
+                <div class="field-pair">
+                  <label id="image-model-label">图像模型 ID<input id="image-model" maxlength="150" required placeholder="填写图像服务的模型 ID"></label>
+                  <label>尺寸<select id="image-size"><option>1024x1024</option><option>1024x1536</option><option>1536x1024</option></select></label>
+                </div>
+                <label>图像描述<textarea id="image-prompt" rows="6" required maxlength="8000" placeholder="例如，配合报告使用的研究流程示意图。"></textarea></label>
+                <div class="form-actions"><button type="submit" class="button primary-button">生成插图</button></div>
+              </form>
+              <div class="section-heading"><h2>本项目插图</h2></div>
+              <div id="image-gallery" class="image-gallery"></div>
+            </section>
+          </div>
+
+          <aside class="inspector" aria-label="当前项目资料">
+            <section class="card inspector-card">
+              <div class="section-heading"><h2>项目文件</h2><span id="files-count" class="count">0</span></div>
+              <div id="files" class="stack file-list"></div>
+              <button class="button secondary upload-area" type="button" id="side-upload"><span aria-hidden="true">＋</span> 上传文件</button>
+              <button class="text-button" id="manage-files" type="button">管理文件与回收站</button>
+              <p class="quiet caption">PDF、CSV、Markdown、LaTeX 等</p>
+            </section>
+            <section class="card inspector-card">
+              <div class="section-heading"><h2>收藏文献</h2><span id="saved-count" class="count">0</span></div>
+              <div id="paper-mini" class="stack"></div>
+              <button class="text-button" id="go-library" type="button">打开文献库 <span aria-hidden="true">↗</span></button>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+  <main id="shared-page" class="shared-page" hidden>
+    <div class="card page-card">
+      <p class="quiet">研录 · 共享任务</p><h1 id="shared-title"></h1><p id="shared-by" class="quiet"></p>
+      <p id="shared-prompt" class="article"></p><div id="shared-answer" class="article"></div>
+    </div>
+  </main>
+  <input id="file-input" type="file" multiple hidden>
+  <input id="folder-input" type="file" webkitdirectory multiple hidden>
+  <input id="skill-input" type="file" accept=".md,.txt" hidden>
+  <p id="toast" role="status" hidden></p>
+  <dialog id="desktop-dialog" aria-labelledby="desktop-title">
+    <form id="desktop-form">
+      <header class="dialog-header"><h2 id="desktop-title">桌面设置</h2><button class="square" type="button" data-close="desktop-dialog" aria-label="关闭">×</button></header>
+      <label class="checkbox"><input id="show-tray-icon" type="checkbox"> 显示 Windows 托盘图标</label>
+      <p id="desktop-error" class="notice error" role="alert" hidden></p>
+      <div class="form-actions"><button id="desktop-save" class="button primary-button" type="submit">保存</button></div>
+    </form>
+  </dialog>
+  <dialog id="regional-dialog" aria-labelledby="regional-title">
+    <form id="regional-form">
+      <header class="dialog-header"><h2 id="regional-title">区域显示</h2><button class="square" type="button" data-close="regional-dialog" aria-label="关闭区域显示">×</button></header>
+      <label>数字和日期格式<select id="regional-locale"></select></label>
+      <label>时区<select id="regional-timezone"></select></label>
+      <output id="regional-example" aria-live="polite"></output>
+      <div class="form-actions"><button class="button primary-button" type="submit">保存设置</button></div>
+    </form>
+  </dialog>
+  <dialog id="settings">
+    <form id="settings-form">
+      <header class="dialog-header"><h2>模型设置</h2><button class="square" type="button" data-close="settings" aria-label="关闭">×</button></header>
+      <label>API 地址<input id="base-url" type="url" value="https://api.openai.com/v1" required></label>
+      <label>API 接口<select id="model-api">
+        <option value="chat-completions">Chat Completions</option>
+        <option value="responses">Responses</option>
+      </select></label>
+      <label>模型 ID<input id="model-id" list="model-catalog" maxlength="150" placeholder="填写或从列表选择模型"></label>
+      <datalist id="model-catalog"></datalist>
+      <button type="button" id="refresh-models" class="text-button">读取已保存服务的模型列表</button>
+      <label>API Key<input id="api-key" type="password" maxlength="800" autocomplete="off" placeholder="仅在本次运行中使用"></label>
+      <label class="checkbox"><input type="checkbox" id="model-stream" checked> 使用流式输出</label>
+      <label id="remember-key-label" class="checkbox" hidden><input type="checkbox" id="remember-key"> 使用 Windows 加密保存 API Key</label>
+      <label id="clear-key-label" class="checkbox" hidden><input type="checkbox" id="clear-key"> 清除当前 API Key</label>
+      <div class="form-actions"><button class="button primary-button" type="submit">保存设置</button></div>
+      <p id="settings-error" class="notice error" role="alert" hidden></p>
+    </form>
+  </dialog>
+  <dialog id="project-dialog">
+    <form id="project-form">
+      <header class="dialog-header"><h2>新建项目</h2><button class="square" type="button" data-close="project-dialog" aria-label="关闭">×</button></header>
+      <label>项目名称<input id="new-project-name" required maxlength="80"></label>
+      <div class="form-actions"><button class="button primary-button" type="submit">创建项目</button></div>
+    </form>
+  </dialog>
+  <dialog id="preview-dialog" class="wide-dialog">
+    <header class="dialog-header"><h2 id="preview-title">文件预览</h2><button class="square" type="button" data-close="preview-dialog" aria-label="关闭">×</button></header>
+    <form id="preview-ocr" class="stack" hidden>
+      <div class="browser-actions">
+        <label>识别语言<select id="ocr-language"><option value="eng">英文</option><option value="chi_sim">简体中文</option><option value="chi_sim+eng">中英混排</option></select></label>
+        <label id="ocr-first-label">起始页<input id="ocr-first" type="number" min="1" value="1" required></label>
+        <label id="ocr-count-label">页数<input id="ocr-count" type="number" min="1" max="6" value="1" required></label>
+        <label class="checkbox"><input id="ocr-save" type="checkbox"> 将文字保存到项目</label>
+        <button type="submit" class="button secondary compact">识别扫描文字</button>
+      </div>
+      <p id="ocr-status" class="quiet" role="status" hidden></p>
+    </form>
+    <pre id="preview-text"></pre>
+    <iframe id="preview-media" title="文件预览" hidden></iframe>
+    <section id="spreadsheet-preview" hidden>
+      <div class="browser-actions">
+        <label>工作表<select id="spreadsheet-sheet" aria-label="工作表"></select></label>
+        <button id="spreadsheet-save" class="button secondary compact" type="button">保存选中工作表为 CSV</button>
+      </div>
+      <p id="spreadsheet-status" class="quiet" role="status"></p>
+      <div id="spreadsheet-table" class="table-wrap spreadsheet-table"></div>
+    </section>
+    <div class="form-actions">
+      <button id="preview-markdown-toggle" type="button" class="button secondary" hidden>查看源码</button>
+      <button id="preview-markdown-edit" type="button" class="button secondary" hidden>编辑 Markdown</button>
+      <button id="preview-notebook-edit" type="button" class="button secondary" hidden>编辑 Notebook 单元</button>
+      <button id="preview-notebook-run" type="button" class="button secondary" hidden>运行 Python Notebook</button>
+      <button id="preview-word-edit" type="button" class="button secondary" hidden>编辑 Word 正文</button>
+      <button id="preview-word-review" type="button" class="button secondary" hidden>审阅 Word 修订</button>
+      <button id="preview-txt-export" type="button" class="button secondary" hidden>导出 TXT</button>
+      <button id="preview-pdf-export" type="button" class="button secondary" hidden>导出 PDF</button>
+      <button id="preview-docx-export" type="button" class="button secondary" hidden>导出 Word</button>
+      <a class="button secondary" id="preview-download" href="#">下载原文件</a>
+    </div>
+  </dialog>
+  <dialog id="markdown-editor" class="wide-dialog" aria-labelledby="markdown-editor-title">
+    <header class="dialog-header"><h2 id="markdown-editor-title">编辑 Markdown</h2><button id="markdown-editor-close" class="square" type="button" aria-label="关闭编辑器">×</button></header>
+    <div class="form-actions markdown-tools" aria-label="Markdown 格式">
+      <button type="button" class="button secondary compact" data-markdown-style="heading">标题</button>
+      <button type="button" class="button secondary compact" data-markdown-style="bold">粗体</button>
+      <button type="button" class="button secondary compact" data-markdown-style="italic">斜体</button>
+      <button type="button" class="button secondary compact" data-markdown-style="list">列表</button>
+      <button type="button" class="button secondary compact" data-markdown-style="code">代码块</button>
+    </div>
+    <div class="markdown-editor-columns">
+      <label>Markdown 源稿<textarea id="markdown-editor-source" spellcheck="false"></textarea></label>
+      <iframe id="markdown-editor-preview" title="Markdown 实时预览" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+    </div>
+    <p id="markdown-editor-status" class="muted" role="status"></p>
+    <div class="form-actions"><button id="markdown-editor-save" type="button" class="button primary" disabled>保存新版本</button></div>
+  </dialog>
+  <dialog id="notebook-editor" class="wide-dialog" aria-labelledby="notebook-editor-title">
+    <header class="dialog-header"><h2 id="notebook-editor-title">编辑 Notebook 单元</h2><button id="notebook-editor-close" class="square" type="button" aria-label="关闭单元编辑器">×</button></header>
+    <label>单元<select id="notebook-editor-cell"></select></label>
+    <label>单元源码<textarea id="notebook-editor-source" spellcheck="false" rows="16"></textarea></label>
+    <section id="notebook-editor-runtime" hidden>
+      <label>逐单元运行的 Jupyter 内核<select id="notebook-editor-kernel"></select></label>
+      <fieldset id="notebook-editor-inputs"><legend>内核输入文件（可选）</legend><div id="notebook-editor-files" class="file-choices"></div></fieldset>
+    </section>
+    <p id="notebook-editor-status" class="muted" role="status"></p>
+    <div class="form-actions">
+      <button id="notebook-editor-save" type="button" class="button primary" disabled>保存单元的新版本</button>
+      <button id="notebook-editor-run" type="button" class="button secondary" hidden>运行此代码单元</button>
+      <button id="notebook-editor-reset" type="button" class="button secondary" hidden>关闭内核</button>
+    </div>
+  </dialog>
+  <dialog id="notebook-run-dialog" class="wide-dialog" aria-labelledby="notebook-run-title">
+    <header class="dialog-header"><h2 id="notebook-run-title">运行 Notebook</h2><button id="notebook-run-close" class="square" type="button" aria-label="关闭 Notebook 运行设置">×</button></header>
+    <form id="notebook-run-form">
+      <label>计算宿主<select id="notebook-run-host" required></select></label>
+      <label id="notebook-run-kernel-label" hidden>Jupyter 内核<select id="notebook-run-kernel"></select></label>
+      <label id="notebook-run-gpu-label" class="checkbox" hidden><input type="checkbox" id="notebook-run-gpu">启用 GPU</label>
+      <fieldset><legend>项目输入文件（可选）</legend><div id="notebook-run-files" class="file-choices"></div></fieldset>
+      <p class="quiet">从 <code>data/</code> 读取所选文件，将要保留的结果写入 <code>results/</code>。</p>
+      <p class="quiet">从空环境按顺序运行代码单元。报错后停止，已执行的输出会保存为新版本。</p>
+      <div class="form-actions"><button class="button primary" type="submit">运行全部代码单元</button></div>
+    </form>
+  </dialog>
+  <dialog id="word-editor" class="wide-dialog" aria-labelledby="word-editor-title">
+    <header class="dialog-header"><h2 id="word-editor-title">编辑 Word 正文</h2><button id="word-editor-close" class="square" type="button" aria-label="关闭 Word 编辑器">×</button></header>
+    <label>正文段落<select id="word-editor-paragraph"></select></label>
+    <div class="form-actions">
+      <button id="word-editor-previous" type="button" class="button secondary">上一组</button>
+      <span id="word-editor-page" class="muted"></span>
+      <button id="word-editor-next" type="button" class="button secondary">下一组</button>
+    </div>
+    <div id="word-editor-text"></div>
+    <p id="word-editor-status" class="muted" role="status"></p>
+    <div class="form-actions"><button id="word-editor-save" type="button" class="button primary" disabled>保存 Word 新版本</button></div>
+  </dialog>
+  <dialog id="word-review" class="wide-dialog" aria-labelledby="word-review-title">
+    <header class="dialog-header"><h2 id="word-review-title">审阅 Word 修订</h2><button class="square" type="button" data-close="word-review" aria-label="关闭修订审阅">×</button></header>
+    <p id="word-review-status" class="muted" role="status"></p>
+    <ol id="word-review-list"></ol>
+    <div class="form-actions">
+      <button id="word-review-previous" type="button" class="button secondary">上一组</button>
+      <span id="word-review-page" class="muted"></span>
+      <button id="word-review-next" type="button" class="button secondary">下一组</button>
+    </div>
+  </dialog>
+  <dialog id="versions-dialog" class="wide-dialog" aria-labelledby="versions-title">
+    <header class="dialog-header"><h2 id="versions-title">文件版本</h2><button class="square" type="button" data-close="versions-dialog" aria-label="关闭">×</button></header>
+    <label id="version-picker">选择参照版本<select id="version-base"></select></label>
+    <div class="browser-actions">
+      <a id="version-current-download" class="button secondary">下载所选版本</a>
+      <span id="version-reference-download"></span>
+    </div>
+    <p id="version-summary" class="quiet" role="status"></p>
+    <pre id="version-diff" class="version-diff" hidden></pre>
+  </dialog>
+  <dialog id="files-dialog" class="wide-dialog">
+    <header class="dialog-header"><h2>项目文件管理</h2><button class="square" type="button" data-close="files-dialog" aria-label="关闭">×</button></header>
+    <div class="browser-actions">
+      <button id="new-folder" type="button" class="button secondary compact">新建目录</button>
+      <button id="import-folder" type="button" class="button secondary compact">导入本机目录</button>
+      <button id="open-remote-files" type="button" class="button secondary compact" hidden>远程文件</button>
+      <button id="export-folder" type="button" class="button secondary compact" hidden>导出到本机目录</button>
+      <button id="export-delivery" type="button" class="button secondary compact">生成交付包</button>
+      <label id="delivery-options" class="checkbox"><input id="delivery-tasks" type="checkbox"> 包含任务记录</label>
+    </div>
+    <div id="directory-link" class="browser-actions" hidden>
+      <button id="bind-directory" type="button" class="button secondary compact">绑定本机目录</button>
+      <button id="sync-directory" type="button" class="button secondary compact" hidden>同步目录</button>
+      <button id="unbind-directory" type="button" class="button secondary compact" hidden>解除绑定</button>
+      <span id="directory-name" class="quiet"></span>
+    </div>
+    <p id="sync-report" class="quiet" role="status" hidden></p>
+    <p id="folder-download-error" class="notice error" role="alert" hidden></p>
+    <div id="folders-list" class="stack"></div>
+    <div id="files-manager-list" class="stack"></div>
+    <div class="section-heading"><h2>回收站</h2></div>
+    <div id="files-trash-list" class="stack"></div>
+  </dialog>
+  <dialog id="file-copy-dialog" aria-labelledby="file-copy-title">
+    <header class="dialog-header"><h2 id="file-copy-title">复制项目文件</h2><button id="file-copy-close" class="square" type="button" data-close="file-copy-dialog" aria-label="关闭">×</button></header>
+    <form id="file-copy-form">
+      <label>目标目录<select id="file-copy-folder"></select></label>
+      <label>副本名称<input id="file-copy-name" type="text" required></label>
+      <p id="file-copy-error" class="notice error" role="alert" hidden></p>
+      <div class="form-actions"><button id="file-copy-submit" class="button primary" type="submit">复制文件</button></div>
+    </form>
+  </dialog>
+  <dialog id="remote-files-dialog" class="wide-dialog" aria-labelledby="remote-files-title">
+    <header class="dialog-header"><h2 id="remote-files-title">远程文件</h2><button class="square" type="button" data-close="remote-files-dialog" aria-label="关闭">×</button></header>
+    <div class="browser-actions">
+      <button id="remote-files-up" type="button" class="button secondary compact">上一级</button>
+      <button id="remote-files-refresh" type="button" class="button secondary compact">刷新</button>
+      <span id="remote-files-path" class="quiet"></span>
+    </div>
+    <p id="remote-files-status" class="quiet" role="status"></p>
+    <div id="remote-files-list" class="stack"></div>
+    <button id="remote-files-more" type="button" class="button secondary compact" hidden>加载更多</button>
+    <form id="remote-files-publish" class="stack" hidden>
+      <label>项目文件<select id="remote-files-source" required></select></label>
+      <label>远程文件名<input id="remote-files-name" maxlength="160" placeholder="留空时使用项目文件名"></label>
+      <div class="form-actions"><button type="submit" class="button secondary">上传到当前远程目录</button></div>
+    </form>
+  </dialog>
+  <dialog id="login-dialog" aria-labelledby="login-title">
+    <form id="login-form">
+      <h2 id="login-title">登录研录</h2>
+      <label>用户名<input id="login-user" autocomplete="username" required maxlength="48"></label>
+      <label>密码<input id="login-password" type="password" autocomplete="current-password" required maxlength="180"></label>
+      <p id="login-signup-status" class="notice" role="status" hidden>账号已创建，可以登录。</p>
+      <p id="login-error" class="notice error" role="alert" hidden></p>
+      <div class="form-actions"><a id="login-oidc" class="button secondary" href="/api/auth/oidc/start" hidden>通过身份提供方登录</a><button id="passkey-login" type="button" class="button secondary" hidden>使用通行密钥登录</button><button type="submit" class="button primary-button">登录</button></div>
+    </form>
+  </dialog>
+  <dialog id="signup-dialog" aria-labelledby="signup-title">
+    <form id="signup-form">
+      <h2 id="signup-title">开户邀请</h2>
+      <p id="signup-description"></p>
+      <label id="signup-password-field" hidden>设置密码<input id="signup-password" type="password" autocomplete="new-password" required minlength="12" maxlength="180"></label>
+      <p id="signup-error" class="notice error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button id="signup-close" type="button" class="button secondary">返回登录</button>
+        <button id="signup-submit" type="submit" class="button primary-button" hidden>创建账号</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="desktop-worker-dialog" class="wide-dialog" aria-labelledby="desktop-worker-title">
+    <header class="dialog-header"><h2 id="desktop-worker-title">桌面工作进程</h2><button class="square" type="button" data-close="desktop-worker-dialog" aria-label="关闭桌面工作进程">×</button></header>
+    <p id="desktop-worker-count" class="muted" role="status"></p>
+    <p class="muted">当前项目 ID <code id="desktop-workspace-project"></code></p>
+    <button id="desktop-worker-refresh" type="button" class="button secondary compact">刷新设备状态</button>
+    <div class="table-wrap">
+      <table><thead><tr><th>设备名称</th><th>状态</th><th>同步项目</th><th>最近活动</th><th>管理</th></tr></thead><tbody id="desktop-worker-rows"></tbody></table>
+    </div>
+    <form id="desktop-worker-pair-form">
+      <label>当前密码<input id="desktop-worker-password" type="password" autocomplete="current-password" maxlength="180" required></label>
+      <button id="desktop-worker-pair" type="submit" class="button secondary">生成配对码</button>
+      <p id="desktop-worker-code-line" hidden>配对码（五分钟内使用） <output id="desktop-worker-code"></output></p>
+    </form>
+    <form id="desktop-worker-csv-form">
+      <label>桌面设备<select id="desktop-selected-worker" aria-label="桌面设备" required></select></label>
+      <label>项目 CSV<select id="desktop-selected-csv" aria-label="项目 CSV" required></select></label>
+      <button id="desktop-submit-csv" type="submit" class="button primary-button">提交 CSV 汇总</button>
+    </form>
+    <details id="desktop-python-options">
+      <summary>离线 Python 作业</summary>
+      <form id="desktop-worker-python-form">
+        <label>Python 设备<select id="desktop-python-worker" aria-label="Python 设备" required></select></label>
+        <label>项目输入文件<select id="desktop-python-files" aria-label="项目输入文件" multiple size="4"></select></label>
+        <label>Python 代码<textarea id="desktop-python-source" aria-label="Python 代码" maxlength="60000" rows="8" required spellcheck="false"></textarea></label>
+        <button id="desktop-submit-python" type="submit" class="button primary-button">提交桌面 Python</button>
+      </form>
+    </details>
+  </dialog>
+  <dialog id="device-dialog" class="wide-dialog" aria-labelledby="device-title">
+    <header class="dialog-header"><h2 id="device-title">登录设备</h2><button class="square" type="button" data-close="device-dialog" aria-label="关闭登录设备">×</button></header>
+    <section id="passkey-panel" hidden>
+      <h3>通行密钥</h3>
+      <div id="passkey-rows"></div>
+      <form id="passkey-form" autocomplete="off">
+        <label>通行密钥名称<input id="passkey-name" maxlength="60" required></label>
+        <label>当前密码<input id="passkey-password" type="password" autocomplete="current-password" maxlength="180" required></label>
+        <button id="passkey-register" type="submit" class="button secondary">登记通行密钥</button>
+      </form>
+    </section>
+    <p id="device-session-count" class="muted" role="status"></p>
+    <div class="table-wrap">
+      <table><thead><tr><th>浏览器和系统</th><th>登录方式</th><th>登录时间</th><th>有效至</th><th>会话</th></tr></thead><tbody id="device-rows"></tbody></table>
+    </div>
+    <div class="form-actions">
+      <button id="device-previous" type="button" class="button secondary" disabled>上一组</button>
+      <button id="device-next" type="button" class="button secondary" disabled>下一组</button>
+    </div>
+  </dialog>
+
+  <dialog id="members-dialog">
+    <form id="member-form">
+      <header class="dialog-header"><h2>项目成员</h2><button class="square" type="button" data-close="members-dialog" aria-label="关闭">×</button></header>
+      <div id="members-list" class="stack"></div>
+      <label>用户名<input id="member-user" required maxlength="48"></label>
+      <label>项目权限<select id="member-role"><option value="editor">编辑者</option><option value="viewer">查看者</option></select></label>
+      <div class="form-actions">
+        <button type="submit" class="button primary-button">保存成员</button>
+        <button type="submit" value="invite" class="button secondary">生成邀请链接</button>
+        <button id="create-signup-invite" type="submit" value="signup" class="button secondary" hidden>生成开户邀请</button>
+      </div>
+      <div id="invite-created" hidden>
+        <label>邀请链接<input id="invite-url" type="text" readonly></label>
+        <div class="form-actions"><button type="button" id="copy-invite" class="button secondary">复制链接</button></div>
+      </div>
+      <div id="invitations-list" class="stack" aria-label="项目邀请"></div>
+    </form>
+  </dialog>
+  <dialog id="invitation-dialog" aria-labelledby="invitation-title">
+    <header class="dialog-header"><h2 id="invitation-title">项目邀请</h2></header>
+    <p id="invitation-description"></p>
+    <p id="invitation-error" class="notice error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button type="button" id="invitation-close" class="button secondary">关闭</button>
+      <button type="button" id="invitation-accept" class="button primary-button">接受邀请</button>
+    </div>
+  </dialog>
+  <dialog id="ssh-host-dialog">
+    <form id="ssh-host-form">
+      <header class="dialog-header"><h2>登记计算宿主</h2><button class="square" type="button" data-close="ssh-host-dialog" aria-label="关闭">×</button></header>
+      <label>SSH 别名<input name="alias" required maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,63}" autocomplete="off"></label>
+      <p class="muted">使用工作台宿主 SSH 配置中已有的别名。连接使用宿主已登记的主机密钥和认证方式。</p>
+      <label>显示名称<input name="name" maxlength="80"></label>
+      <label>已安装的容器镜像<input name="image" maxlength="181" value="python:3.12-slim"></label>
+      <label>已安装的 Jupyter 内核<input name="notebookKernels" maxlength="400" placeholder="python3, bash" autocomplete="off"></label>
+      <label>作业时限（秒）<input name="seconds" type="number" min="15" max="86400" step="1" placeholder="宿主默认值"></label>
+      <label class="checkbox"><input name="gpu" type="checkbox">允许使用 GPU</label>
+      <div class="form-actions"><button type="submit" class="button primary-button">保存宿主</button></div>
+      <p id="ssh-host-error" class="notice error" role="alert" hidden></p>
+    </form>
+  </dialog>
+  <dialog id="downloads-dialog" aria-labelledby="downloads-title">
+    <header class="dialog-header"><h2 id="downloads-title">下载位置</h2><button class="square" type="button" data-close="downloads-dialog" aria-label="关闭">×</button></header>
+    <p id="download-folder-status" role="status"></p>
+    <div class="form-actions">
+      <button id="reset-download-folder" class="button secondary" type="button" hidden>使用浏览器默认位置</button>
+      <button id="choose-download-folder" class="button primary-button" type="button">选择保存目录</button>
+    </div>
+  </dialog>
+  <dialog id="users-dialog">
+    <form id="user-form">
+      <header class="dialog-header"><h2>宿主账号</h2><button class="square" type="button" data-close="users-dialog" aria-label="关闭">×</button></header>
+      <div id="users-list" class="stack"></div>
+      <label>新用户名<input id="new-user" required maxlength="48" autocomplete="off"></label>
+      <label>初始密码<input id="new-user-password" type="password" minlength="12" maxlength="180" required autocomplete="new-password"></label>
+      <div class="form-actions"><button type="submit" class="button primary-button">创建账号</button></div>
+    </form>
+  </dialog>
+  <dialog id="share-dialog">
+    <header class="dialog-header"><h2>任务分享链接</h2><button class="square" type="button" data-close="share-dialog" aria-label="关闭">×</button></header>
+    <p class="quiet">链接包含任务提示和最终答复。</p>
+    <label for="share-url">访问地址</label><input id="share-url" readonly>
+    <div class="form-actions"><button type="button" id="copy-share" class="button primary-button">复制链接</button></div>
+  </dialog>
+  <dialog id="audit-dialog" class="wide-dialog">
+    <header class="dialog-header"><h2>最近操作</h2><button class="square" type="button" data-close="audit-dialog" aria-label="关闭">×</button></header>
+    <pre id="audit-list"></pre>
+  </dialog>
+</body>
+</html>
